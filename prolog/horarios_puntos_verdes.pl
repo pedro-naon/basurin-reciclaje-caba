@@ -1,3 +1,15 @@
+/*  horarios_puntos_verdes.pl
+    horario_punto_verde(Nombre, Dia, Desde, Hasta).
+
+    Horario general de atención de los Puntos Verdes (GCBA):
+      miércoles a viernes de 14 a 19 h · sábados y domingos de 12 a 17 h.
+    Algunos puntos tienen días reducidos. Las bocas de reciclables
+    (papel, cartón, plástico, metal) funcionan las 24 h.
+
+    IMPORTANTE: el Nombre debe coincidir exactamente con la propiedad
+    "Nombre" de datos/puntos_verdes.geojson (hay un test que lo verifica).
+*/
+:- encoding(utf8).
 :- dynamic horario_punto_verde/4.
 
 horario_punto_verde("PLAZA VERA PEÑALOZZA", miercoles, 14, 19).
@@ -48,11 +60,11 @@ horario_punto_verde("PARQUE SANTOJANNI", viernes,  14, 19).
 horario_punto_verde("PARQUE SANTOJANNI", sabado,   12, 17).
 horario_punto_verde("PARQUE SANTOJANNI", domingo,  12, 17).
 
-horario_punto_verde("PLAZA VÉLEZ SARSFIELD", miercoles, 14, 19).
-horario_punto_verde("PLAZA VÉLEZ SARSFIELD", jueves,   14, 19).
-horario_punto_verde("PLAZA VÉLEZ SARSFIELD", viernes,  14, 19).
-horario_punto_verde("PLAZA VÉLEZ SARSFIELD", sabado,   12, 17).
-horario_punto_verde("PLAZA VÉLEZ SARSFIELD", domingo,  12, 17).
+horario_punto_verde("PLAZA VELEZ SARSFIELD", miercoles, 14, 19).
+horario_punto_verde("PLAZA VELEZ SARSFIELD", jueves,   14, 19).
+horario_punto_verde("PLAZA VELEZ SARSFIELD", viernes,  14, 19).
+horario_punto_verde("PLAZA VELEZ SARSFIELD", sabado,   12, 17).
+horario_punto_verde("PLAZA VELEZ SARSFIELD", domingo,  12, 17).
 
 horario_punto_verde("PLAZA DON BOSCO", miercoles, 14, 19).
 horario_punto_verde("PLAZA DON BOSCO", jueves,   14, 19).
