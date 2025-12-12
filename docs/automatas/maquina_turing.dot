@@ -1,0 +1,10 @@
+digraph MT_Basurin {
+  rankdir=LR;
+  node [shape=box, fontname="Helvetica"];
+  OK [peripheries=2]; BACK [peripheries=2]; ERR [peripheries=2];
+  START -> READ [label="inicio (S)"];
+  READ -> READ  [label="1/1, R  ·  2/2, R"];
+  READ -> BACK  [label="0/0, R"];
+  READ -> OK    [label="b/b, S (fin de cinta)"];
+  READ -> ERR   [label="otro símbolo"];
+}

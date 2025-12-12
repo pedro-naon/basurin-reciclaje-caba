@@ -1,0 +1,16 @@
+digraph AFD_Basurin {
+  rankdir=LR;
+  node [shape=circle, fontname="Helvetica"];
+  OK [shape=doublecircle]; BACK [shape=doublecircle]; ERR [shape=circle, style=dashed];
+  inicio [shape=point]; inicio -> S0;
+  Q1 -> BACK [label="0"];
+  Q1 -> ERR [label="otro"];
+  Q1 -> Q2 [label="1"];
+  Q1 -> Q2 [label="2"];
+  Q2 -> BACK [label="0"];
+  Q2 -> ERR [label="otro"];
+  Q2 -> OK [label="1"];
+  Q2 -> OK [label="2"];
+  S0 -> ERR [label="otro"];
+  S0 -> Q1 [label="residuo válido"];
+}
