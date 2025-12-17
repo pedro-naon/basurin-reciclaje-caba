@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Basurín">
+  <rect x="7" y="11" width="50" height="9" rx="3" fill="#124D2D"/>
+  <path d="M11 22h42l-4 30a4 4 0 0 1-4 3.5H19a4 4 0 0 1-4-3.5z" fill="#1B7343"/>
+  <rect x="26" y="6" width="12" height="6" rx="2" fill="#124D2D"/>
+  <circle cx="25.5" cy="36" r="3.2" fill="#F4F6F2"/>
+  <circle cx="38.5" cy="36" r="3.2" fill="#F4F6F2"/>
+  <circle cx="26.3" cy="36.6" r="1.5" fill="#1C2420"/>
+  <circle cx="39.3" cy="36.6" r="1.5" fill="#1C2420"/>
+  <path d="M26 45q6 4 12 0" stroke="#F4F6F2" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+</svg>

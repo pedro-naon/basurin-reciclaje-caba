@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Basurín · Asistente de reciclaje para CABA</title>
+  <meta name="description" content="Sistema experto en Prolog que te dice en qué contenedor va cada residuo y arma el recorrido más corto por los puntos de reciclaje de la Ciudad de Buenos Aires.">
+  <link rel="icon" href="img/basurin.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="estilos/basurin.css">
+</head>
+<body>
+  <a class="saltar" href="#principal">Ir al contenido</a>
+
+  <header class="barra">
+    <a class="marca" href="#separar" aria-label="Basurín, inicio">
+      <img src="img/basurin.svg" alt="" width="34" height="34">
+      <span>basurín</span>
+    </a>
+    <nav class="pestanas" aria-label="Secciones">
+      <a href="#separar" data-vista="separar">Separar</a>
+      <a href="#ruta" data-vista="ruta">Recorrido <span class="contador" id="contador-bolsa" hidden>0</span></a>
+      <a href="#mapa" data-vista="mapa">Mapa</a>
+      <a href="#como" data-vista="como">Cómo decide</a>
+      <a href="#guia" data-vista="guia">Guía CABA</a>
+    </nav>
+    <span class="estado-servidor" id="estado-servidor" role="status"></span>
+  </header>
+
+  <main id="principal">
+
+    <!-- ============================== SEPARAR ============================== -->
+    <section class="vista" id="vista-separar" data-vista="separar" aria-labelledby="t-separar">
+      <div class="separar">
+        <div class="separar-principal">
+          <h1 id="t-separar" class="titular">¿Qué querés tirar?</h1>
+          <p class="bajada">Escribí un objeto o elegí una categoría. Basurín te pregunta lo justo, te dice dónde va y por qué, y después arma el recorrido más corto para llevar todo.</p>
+
+          <div class="buscador" role="combobox" aria-expanded="false" aria-owns="sugerencias" aria-haspopup="listbox" id="buscador">
+            <label for="buscar" class="sr">Buscar un objeto</label>
+            <svg class="lupa" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+            <input id="buscar" type="search" autocomplete="off" spellcheck="false"
+                   placeholder="Caja de pizza, yerba, pilas, vaso roto…"
+                   aria-autocomplete="list" aria-controls="sugerencias">
+            <ul id="sugerencias" class="sugerencias" role="listbox" hidden></ul>
+          </div>
+
+          <h2 class="subtitulo">Categorías</h2>
+          <div class="categorias" id="categorias" role="list"></div>
+
+          <div id="consulta" class="consulta" hidden tabindex="-1" aria-live="polite"></div>
+        </div>
+
+        <aside class="bolsa" aria-labelledby="t-bolsa">
+          <div class="bolsa-cabeza">
+            <h2 id="t-bolsa">Tu bolsa</h2>
+            <button class="boton-texto" id="vaciar-bolsa" hidden>Vaciar</button>
+          </div>
+          <ul class="bolsa-lista" id="bolsa-lista"></ul>
+          <p class="vacio" id="bolsa-vacia">Todavía no agregaste nada. Lo que consultes y agregues aparece acá, listo para armar el recorrido.</p>
+          <a class="boton primario ancho" href="#ruta" id="ir-a-ruta" hidden>Armar el recorrido</a>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================== RUTA ============================== -->
+    <section class="vista" id="vista-ruta" data-vista="ruta" aria-labelledby="t-ruta" hidden>
+      <div class="ruta">
+        <div class="ruta-panel">
+          <h1 id="t-ruta" class="titular chico">Tu recorrido</h1>
+
+          <form id="form-ruta" class="form-ruta">
+            <fieldset>
+              <legend>Desde dónde salís <span class="nota">(o tocá el mapa)</span></legend>
+              <div class="fila-direccion">
+                <label for="direccion" class="sr">Dirección</label>
+                <input id="direccion" type="text" placeholder="Av. Corrientes 1250" autocomplete="street-address">
+                <button type="button" class="boton" id="buscar-direccion">Buscar</button>
+              </div>
+              <div class="fila-acciones">
+                <button type="button" class="boton-texto" id="mi-ubicacion">Usar mi ubicación</button>
+              </div>
+              <p class="ubicacion-elegida" id="ubicacion-elegida">Sin ubicación todavía.</p>
+            </fieldset>
+            <fieldset class="fila-cuando">
+              <legend>Cuándo</legend>
+              <label>Día
+                <select id="dia"></select>
+              </label>
+              <label>Salgo a las
+                <select id="hora"></select>
+              </label>
+            </fieldset>
+            <button class="boton primario ancho" id="calcular" type="submit">Calcular recorrido</button>
+          </form>
+
+          <div id="resultado-ruta" class="resultado-ruta" aria-live="polite"></div>
+        </div>
+        <div class="ruta-mapa">
+          <div id="mapa-ruta" class="mapa" role="application" aria-label="Mapa del recorrido. Tocá para elegir desde dónde salís."></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== MAPA ============================== -->
+    <section class="vista" id="vista-mapa" data-vista="mapa" aria-labelledby="t-mapa" hidden>
+      <div class="explorar">
+        <div class="explorar-panel">
+          <h1 id="t-mapa" class="titular chico">Puntos de reciclaje</h1>
+          <fieldset class="capas" id="capas">
+            <legend>Mostrar</legend>
+            <label><input type="checkbox" value="fijos" checked> <i class="punto c-punto"></i> Puntos Verdes</label>
+            <label><input type="checkbox" value="moviles" checked> <i class="punto c-movil"></i> Puntos Verdes Móviles</label>
+            <label><input type="checkbox" value="verde" checked> <i class="punto c-verde"></i> Contenedores verdes</label>
+            <label><input type="checkbox" value="negro"> <i class="punto c-negro"></i> Contenedores negros</label>
+          </fieldset>
+          <p class="nota" id="nota-zoom">Acercá el mapa para ver los contenedores de la zona.</p>
+          <label class="dia-explorar">Horarios del
+            <select id="dia-explorar"></select>
+          </label>
+          <ul class="lista-puntos" id="lista-puntos"></ul>
+        </div>
+        <div id="mapa-explorar" class="mapa" role="application" aria-label="Mapa de Puntos Verdes y contenedores"></div>
+      </div>
+    </section>
+
+    <!-- ============================== CÓMO DECIDE ============================== -->
+    <section class="vista prosa" id="vista-como" data-vista="como" aria-labelledby="t-como" hidden>
+      <h1 id="t-como" class="titular">Cómo decide Basurín</h1>
+      <p class="bajada">Basurín es un sistema experto escrito en SWI-Prolog. Todo lo que ves en esta página sale en vivo del mismo motor que usa el asistente.</p>
+
+      <section class="bloque" aria-labelledby="t-arq">
+        <h2 id="t-arq">Arquitectura</h2>
+        <ol class="arquitectura">
+          <li><b>Usuario</b><span>elige residuos y responde sí o no</span></li>
+          <li><b>Motor experto</b><span>separador.pl: regla base, refinamiento y explicación</span></li>
+          <li><b>Base de conocimiento</b><span id="arq-datos">GeoJSON del GCBA + horarios</span></li>
+          <li><b>Planificador</b><span>plan_disposicion.pl: mini-TSP con ventanas de tiempo</span></li>
+          <li><b>Servidor y front</b><span>servidor.pl sirve esta página y la API JSON</span></li>
+        </ol>
+      </section>
+
+      <section class="bloque" aria-labelledby="t-matriz">
+        <h2 id="t-matriz">Tabla de decisión completa</h2>
+        <p>Cada fila es un residuo; cada celda, una combinación de respuestas (S = sí, N = no) y la acción que infiere el motor. Son todas las salidas posibles del sistema.</p>
+        <div class="tabla-scroll"><table class="matriz" id="matriz"></table></div>
+      </section>
+
+      <section class="bloque" aria-labelledby="t-afd">
+        <h2 id="t-afd">Autómata finito del diálogo</h2>
+        <p>El diálogo de preguntas es un AFD con alfabeto {r, 1, 2, 0, x}: <b>r</b> es elegir un residuo válido, <b>1</b> y <b>2</b> son sí y no, <b>0</b> es volver y <b>x</b> cualquier otra cosa. Acepta en OK o BACK. Armá una cadena y mirá cómo la recorre.</p>
+        <div class="simulador">
+          <div class="sim-controles">
+            <label>Preguntas del residuo
+              <select id="afd-n">
+                <option value="0">0 (p. ej. neumático)</option>
+                <option value="1">1 (p. ej. metal)</option>
+                <option value="2" selected>2 (p. ej. vidrio)</option>
+                <option value="3">3</option>
+              </select>
+            </label>
+            <div class="teclas" role="group" aria-label="Agregar símbolo">
+              <button type="button" data-simbolo="r">r</button>
+              <button type="button" data-simbolo="1">1</button>
+              <button type="button" data-simbolo="2">2</button>
+              <button type="button" data-simbolo="0">0</button>
+              <button type="button" data-simbolo="x">x</button>
+              <button type="button" class="boton-texto" id="afd-borrar">Borrar</button>
+            </div>
+            <p class="cadena">Entrada: <output id="afd-cadena">r 1 2</output></p>
+          </div>
+          <svg id="afd-svg" class="afd" viewBox="0 0 760 250" role="img" aria-labelledby="afd-desc"><desc id="afd-desc">Diagrama del autómata con el recorrido de la cadena resaltado</desc></svg>
+          <p id="afd-resultado" class="sim-resultado" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="bloque" aria-labelledby="t-mt">
+        <h2 id="t-mt">Máquina de Turing que valida la cinta</h2>
+        <p>La misma entrada (sin la r) se escribe en una cinta terminada en blanco <b>b</b>. La máquina avanza mientras lea 1 o 2, pasa a BACK con un 0, a OK al encontrar el blanco y a ERR con cualquier otro símbolo.</p>
+        <div class="simulador">
+          <div class="cinta" id="mt-cinta" aria-live="polite"></div>
+          <div class="sim-controles fila">
+            <button type="button" class="boton" id="mt-atras">Paso anterior</button>
+            <button type="button" class="boton" id="mt-adelante">Paso siguiente</button>
+            <button type="button" class="boton-texto" id="mt-reproducir">Reproducir</button>
+            <span id="mt-estado" class="mt-estado"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="bloque" aria-labelledby="t-tsp">
+        <h2 id="t-tsp">El recorrido: un viajante acotado</h2>
+        <p>Elegir qué contenedor o Punto Verde visitar para cada tipo de destino, y en qué orden, es una variante del <b>Problema del Viajante Generalizado</b>, NP-difícil en general. Basurín lo vuelve tratable con dos podas: considera sólo las <b>K = 3</b> instalaciones más cercanas por tipo, y hay a lo sumo <b>d = 4</b> tipos de destino. Así puede probar todas las combinaciones y quedarse con la óptima.</p>
+        <div class="tabla-scroll">
+          <table class="tabla-tsp">
+            <thead><tr><th scope="col">Destinos (d)</th><th scope="col">Órdenes (d!)</th><th scope="col">Con poda: K<sup>d</sup> · d!</th><th scope="col">Sin poda, con los datos reales</th></tr></thead>
+            <tbody id="tabla-tsp"></tbody>
+          </table>
+        </div>
+        <div id="tsp-ultimo" class="tsp-ultimo"></div>
+        <p>Además se descartan los órdenes en los que llegarías con el lugar cerrado: se simula la caminata a 4,5 km/h con 5 minutos por parada, esperando si se llega antes de que abra. Si no indicás hora, se asume que salís cuando te convenga. Eso lo convierte en un TSP con ventanas de tiempo (TSPTW). Por eso, a veces, ir siempre al punto más cercano da menos kilómetros pero un recorrido imposible.</p>
+        <p id="texto-complejidad" class="nota-larga"></p>
+      </section>
+    </section>
+
+    <!-- ============================== GUÍA ============================== -->
+    <section class="vista prosa" id="vista-guia" data-vista="guia" aria-labelledby="t-guia" hidden>
+      <h1 id="t-guia" class="titular">Guía rápida de la Ciudad</h1>
+      <div class="guia">
+        <article class="tapa-guia t-verde">
+          <h2>Contenedor verde</h2>
+          <p class="horario">Todos los días, a cualquier hora</p>
+          <p>Papel, cartón, plástico, metal, vidrio entero, telgopor y Tetra Brik. Siempre <b>limpios y secos</b>.</p>
+        </article>
+        <article class="tapa-guia t-negro">
+          <h2>Contenedor negro o gris</h2>
+          <p class="horario">Domingo a viernes, de 19 a 21 h</p>
+          <p>Restos de comida, pañales, colillas, vidrio roto envuelto, cerámica, papel con grasa. Los sábados no hay recolección.</p>
+        </article>
+        <article class="tapa-guia t-punto">
+          <h2>Punto Verde</h2>
+          <p class="horario">Miércoles a viernes de 14 a 19 h; sábados y domingos de 12 a 17 h</p>
+          <p>Además de reciclables (las bocas funcionan las 24 h): pilas, aceite vegetal en botella cerrada, aparatos electrónicos, ecobotellas y orgánicos donde hay compostera.</p>
+        </article>
+        <article class="tapa-guia t-movil">
+          <h2>Punto Verde Móvil</h2>
+          <p class="horario">Cronograma mensual, una plaza por comuna</p>
+          <p>Reciben lo mismo que un Punto Verde y también textiles en desuso, CDs, cartuchos y lamparitas. El cronograma cambia cada mes.</p>
+        </article>
+      </div>
+
+      <section class="bloque" aria-labelledby="t-numeros">
+        <h2 id="t-numeros">Qué sabe Basurín</h2>
+        <dl class="numeros" id="numeros"></dl>
+      </section>
+
+      <section class="bloque" aria-labelledby="t-fuentes">
+        <h2 id="t-fuentes">Fuentes oficiales</h2>
+        <ul class="enlaces" id="enlaces"></ul>
+        <p class="nota-larga">Ubicaciones: datasets abiertos del GCBA (BA Data). Horarios de recolección: Resolución 91/2020 del Ministerio de Espacio Público e Higiene Urbana. El cronograma de Puntos Verdes Móviles cargado es de referencia: verificá el del mes en curso antes de ir. La búsqueda de direcciones usa OpenStreetMap (Nominatim).</p>
+      </section>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <p>Basurín: Trabajo Final de Algorítmica y Lógica Computacional, Pedro Naón, Facultad de Ingeniería y Ciencias Agrarias (UCA). Motor en SWI-Prolog.</p>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="scripts/app.js"></script>
+</body>
+</html>
