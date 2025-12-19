@@ -1,0 +1,859 @@
+% Informe del Trabajo Final - Basurín
+% Algorítmica y Lógica Computacional - FICA, UCA
+% Compilar con: pdflatex informe.tex (dos veces, para el índice)
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,longtable}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{automata,positioning,arrows.meta,fit,shapes.geometric}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{verde}{HTML}{1B7343}
+\definecolor{gris}{HTML}{5F6B64}
+\definecolor{fondo}{HTML}{F3F5F2}
+
+\hypersetup{pdftitle={Basurín: sistema experto de reciclaje para CABA},pdfauthor={Pedro Naón}}
+
+\lstdefinelanguage{Prolog}{
+  morekeywords={is,findall,member,memberchk,once,keysort,maplist,foldl,format,between,append,permutation},
+  sensitive=true,
+  morecomment=[l]\%,
+  morecomment=[s]{/*}{*/},
+  morestring=[b]',
+  morestring=[b]"
+}
+\lstset{
+  language=Prolog,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{verde}\bfseries,
+  commentstyle=\color{gris}\itshape,
+  stringstyle=\color{black!75},
+  backgroundcolor=\color{fondo},
+  frame=single, rulecolor=\color{black!15},
+  breaklines=true, columns=fullflexible, keepspaces=true, showstringspaces=false,
+  xleftmargin=4pt, xrightmargin=4pt, aboveskip=8pt, belowskip=8pt,
+  captionpos=t,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+           {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+           {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {¿}{{?`}}1 {¡}{{!`}}1 {º}{{\textordmasculine}}1
+           {°}{{\textdegree}}1 {·}{{\textperiodcentered}}1 {–}{{--}}1 {→}{{$\rightarrow$}}2 {⇒}{{$\Rightarrow$}}2
+}
+\renewcommand{\lstlistingname}{Listado}
+
+\newtcolorbox{definicion}[1]{colback=fondo,colframe=verde!70!black,boxrule=0.6pt,arc=2pt,
+  fonttitle=\bfseries,title=#1}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small TP Final - Algorítmica y Lógica Computacional}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlist{itemsep=2pt,topsep=4pt}
+
+\begin{document}
+
+% ------------------------------------------------------------------ portada
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\large Trabajo Final\par}
+\vspace{0.6cm}
+{\LARGE\bfseries Sistema experto Basurín\par}
+\vspace{0.2cm}
+{\Large Asistente de reciclaje para CABA\par}
+\vspace{1.2cm}
+{\large Algorítmica y Lógica Computacional\par}
+\vspace{2.5cm}
+{\large Pedro Naón\footnote{Profesor: Antonio Quintero Rincón.}\par}
+\vspace{0.3cm}
+Facultad de Ingeniería y Ciencias Agrarias\\
+Universidad Católica Argentina
+\vfill
+{Versión revisada, 19 de diciembre de 2025\par}
+{\small\color{gris} La primera versión se entregó el 1 de diciembre de 2025.\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ------------------------------------------------------------------ 1
+\section{Introducción}
+
+El manejo de los residuos es un problema concreto en la Ciudad de Buenos Aires. Hay
+varios tipos de materiales, reglas de separación que no todos conocen y una red de
+contenedores, Puntos Verdes\footnote{Centros de recepción de reciclables y residuos
+especiales gestionados por el GCBA.} y Puntos Verdes Móviles\footnote{Puestos que
+cambian de plaza según un cronograma del GCBA.} con horarios distintos. Basurín es un
+sistema experto escrito en SWI-Prolog que ayuda a resolver dos preguntas: \emph{dónde va
+cada residuo} y \emph{en qué orden conviene llevarlos}.
+
+El sistema clasifica cada residuo con unas pocas preguntas de sí o no, ajusta la decisión
+según el estado del material (sucio, roto, mojado, con grasa, etc.) y explica qué
+reglas usó. Después, con datos abiertos de la Ciudad (más de 32.000 contenedores, 19 Puntos
+Verdes y 14 puntos móviles con sus horarios), arma el recorrido más corto que respeta los
+horarios de cada lugar.
+
+Este informe sigue el recorrido real de una consulta: desde lo que ingresa la persona hasta
+el plan final. En cada etapa aparecen los temas de la materia que intervienen: autómatas
+finitos, máquinas de Turing, complejidad y problemas NP.
+
+\paragraph{Sobre esta versión.} Después de la entrega del 1 de diciembre seguí trabajando
+en el proyecto. Al escribir tests encontré errores de lógica que cambiaban el resultado
+del ejemplo del informe original (sección~\ref{sec:ejemplo}), revisé con las fuentes
+oficiales qué recibe cada contenedor y agregué una interfaz web. Todos los cambios están
+resumidos en el apéndice~\ref{sec:cambios}.
+
+% ------------------------------------------------------------------ 2
+\section{Visión general del sistema}
+
+Basurín tiene las tres partes clásicas de un sistema experto:
+
+\begin{itemize}
+  \item una \textbf{base de conocimiento} con los tipos de residuo, sus propiedades, los
+        contenedores, los Puntos Verdes, sus horarios y ubicaciones;
+  \item un \textbf{motor de inferencia} que decide qué hacer con cada residuo y puede
+        explicar por qué;
+  \item un \textbf{módulo de planificación} que arma el recorrido para dejar todo.
+\end{itemize}
+
+\subsection{Flujo de alto nivel}
+
+\begin{enumerate}
+  \item La persona elige uno o varios residuos (por categoría o buscando un objeto
+        cotidiano, como ``caja de pizza'').
+  \item Para cada residuo, el sistema hace las preguntas que correspondan y decide.
+  \item Cada decisión se traduce en un tipo de destino: contenedor verde, contenedor
+        negro, Punto Verde, Punto Verde Móvil, o ninguno si no hace falta trasladarlo
+        (donar, pedir el retiro de voluminosos).
+  \item Con la ubicación, el día y la hora de salida, se buscan los lugares disponibles.
+  \item Se arma el recorrido más corto que llega a cada lugar mientras está abierto.
+  \item Se muestra el plan paso a paso, con la hora estimada de llegada y lo que conviene
+        dejar para otro día.
+\end{enumerate}
+
+\subsection{Arquitectura modular}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Módulo & Responsabilidad \\
+\midrule
+\texttt{separador.pl} & Motor experto: residuos, propiedades, preguntas, reglas, explicación e interfaz de consola. \\
+\texttt{objetos.pl} & Diccionario de 51 objetos cotidianos con su residuo y respuestas. \\
+\texttt{automatas.pl} & AFD y Máquina de Turing ejecutables; generación de los diagramas. \\
+\texttt{consultas.pl} & Acceso unificado a las instalaciones, distancia Haversine y horarios. \\
+\texttt{plan\_disposicion.pl} & Planificación del recorrido (mini-TSP con ventanas de tiempo). \\
+\texttt{servidor.pl} & Servidor HTTP: API JSON y archivos de la interfaz web. \\
+\texttt{main.pl} & Punto de entrada: carga de módulos y datos. \\
+\texttt{tests.pl} & 59 tests unitarios y de integración (plunit). \\
+\addlinespace
+\texttt{datos\_geojson.pl} & Lectura de los GeoJSON del GCBA. \\
+\texttt{*\_espacio.pl} & Ubicaciones de contenedores y Puntos Verdes fijos y móviles. \\
+\texttt{horarios\_*.pl} & Horarios de contenedores, Puntos Verdes y Puntos Verdes Móviles. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Diagrama de arquitectura}
+
+\begin{figure}[h]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  caja/.style={draw, rounded corners=2pt, align=center, minimum height=1.1cm, minimum width=2.6cm, font=\small},
+  dato/.style={draw, align=center, font=\small, fill=fondo, minimum width=2.6cm, minimum height=0.9cm},
+  flecha/.style={-{Stealth[length=2.5mm]}, thick},
+  et/.style={font=\footnotesize, fill=white, inner sep=1.5pt},
+  node distance=1.3cm and 1.5cm]
+  \node[caja] (u) {Usuario};
+  \node[caja, right=of u] (i) {Interfaz\\ \footnotesize consola / web};
+  \node[caja, right=of i, fill=verde!12] (m) {Motor experto\\ \footnotesize separador.pl};
+  \node[caja, right=of m] (o) {Diccionario\\ \footnotesize objetos.pl};
+  \node[caja, above=of m] (a) {Autómatas\\ \footnotesize automatas.pl};
+  \node[caja, below=of m, fill=verde!12] (p) {Planificador\\ \footnotesize plan\_disposicion.pl};
+  \node[caja, left=of p] (pl) {Plan\\ \footnotesize pasos y pendientes};
+  \node[dato, right=of p] (c) {consultas.pl};
+  \node[dato, below=0.7cm of c] (d) {GeoJSON + horarios};
+  \draw[flecha] (u) -- (i);
+  \draw[flecha] (i) -- node[et, above=5pt]{respuestas} (m);
+  \draw[flecha] (a) -- node[et, right=2pt]{valida el diálogo} (m);
+  \draw[flecha] (o) -- (m);
+  \draw[flecha] (m) -- node[et, right=2pt]{tipo de destino} (p);
+  \draw[flecha] (c) -- node[et, above=5pt]{lugares} (p);
+  \draw[flecha] (d) -- (c);
+  \draw[flecha] (p) -- (pl);
+  \draw[flecha] (pl) -| (u);
+\end{tikzpicture}}
+\caption{Módulos de Basurín y flujo de una consulta.}
+\end{figure}
+
+% ------------------------------------------------------------------ 3
+\section{Interacción con el usuario y autómatas}
+
+En la consola, la ejecución empieza en \texttt{basurin/0}: un menú con 16 tipos de residuo
+y, para cada uno, sus preguntas. En la interfaz web el mismo diálogo se hace con botones,
+y también se puede buscar un objeto por nombre.
+
+\subsection{Menú de selección de residuos}
+
+\begin{lstlisting}[caption={Categorías de residuo (número, átomo y etiqueta).}]
+residuo(1,  plastico,      'Plástico').
+residuo(2,  vidrio,        'Vidrio').
+residuo(3,  papel,         'Papel').
+...
+residuo(14, aceite,        'Aceite usado').
+residuo(15, telgopor,      'Telgopor (EPS)').
+residuo(16, no_reciclable, 'Otros no reciclables').
+\end{lstlisting}
+
+La categoría 16 no estaba en la primera versión: cubre pañales, colillas, chicles y otros
+residuos que no entraban en ninguna de las anteriores. Si se ingresa 0, termina la carga;
+si se ingresa un valor inválido, se muestra un error y se vuelve a pedir.
+
+\subsection{AFD del flujo de preguntas}
+
+La validez de las respuestas se modela con un autómata finito determinista.
+
+\begin{definicion}{Definición}
+Un \textbf{Autómata Finito Determinista} es una 5-tupla $A = (Q, \Sigma, \delta, q_0, F)$
+donde $Q$ es un conjunto finito de estados, $\Sigma$ el alfabeto de entrada,
+$\delta: Q \times \Sigma \to Q$ la función de transición, $q_0 \in Q$ el estado inicial y
+$F \subseteq Q$ el conjunto de estados finales.
+\end{definicion}
+
+Como cada residuo tiene entre 0 y 2 preguntas, el autómata depende de $N$, la cantidad de
+preguntas del residuo elegido:
+
+\begin{itemize}
+  \item $Q = \{S_0, Q_1, \dots, Q_N, \mathit{OK}, \mathit{BACK}, \mathit{ERR}\}$;
+  \item $\Sigma = \{r, 1, 2, 0, x\}$, donde $r$ es un residuo válido, $1$ y $2$ son sí y no,
+        $0$ es ``volver'' y $x$ representa cualquier otro símbolo;
+  \item $q_0 = S_0$ y $F = \{\mathit{OK}, \mathit{BACK}\}$.
+\end{itemize}
+
+La función de transición es: $\delta(S_0, r) = Q_1$ (u $\mathit{OK}$ si $N=0$);
+$\delta(Q_i, 1) = \delta(Q_i, 2) = Q_{i+1}$ (u $\mathit{OK}$ si $i=N$);
+$\delta(Q_i, 0) = \mathit{BACK}$; y cualquier otro caso va a $\mathit{ERR}$, incluido
+seguir leyendo después de llegar a $\mathit{OK}$ o $\mathit{BACK}$. Así, $\mathit{ERR}$ funciona
+como estado trampa.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[shorten >=1pt, node distance=2.4cm, on grid, auto, >={Stealth[length=2.5mm]},
+  every state/.style={minimum size=1cm, font=\small}]
+  \node[state, initial, initial text=] (s0) {$S_0$};
+  \node[state] (q1) [right=of s0] {$Q_1$};
+  \node[state] (q2) [right=of q1] {$Q_2$};
+  \node[state, accepting] (ok) [right=of q2] {OK};
+  \node[state, accepting] (back) [below=2.2cm of q1, xshift=1.2cm] {BACK};
+  \node[state] (err) [above=2.2cm of q1, xshift=1.2cm] {ERR};
+  \path[->]
+    (s0) edge node {$r$} (q1)
+    (q1) edge node {1, 2} (q2)
+    (q2) edge node {1, 2} (ok)
+    (q1) edge node[left, pos=0.4] {0} (back)
+    (q2) edge node[right, pos=0.4] {0} (back)
+    (s0) edge[bend left=20] node {$x$} (err)
+    (q1) edge node[left, pos=0.4] {$x$} (err)
+    (q2) edge node[right, pos=0.4] {$x$} (err);
+\end{tikzpicture}
+\caption{AFD para un residuo con dos preguntas ($N=2$). Las transiciones desde OK y BACK
+hacia ERR se omiten.}
+\end{figure}
+
+En la primera versión este autómata sólo estaba dibujado. Ahora está implementado en
+\texttt{automatas.pl} y se puede ejecutar; los diagramas \texttt{.dot} se generan a partir
+de las mismas transiciones, así que no pueden quedar desactualizados respecto del código:
+
+\begin{lstlisting}[caption={Función de transición del AFD.}]
+afd_delta(N, s0, r, Sig) :- !, ( N =:= 0 -> Sig = ok ; Sig = q(1) ).
+afd_delta(_, s0, _, err) :- !.
+afd_delta(N, q(I), S, Sig) :- memberchk(S, [1, 2]), !,
+    ( I < N -> I1 is I + 1, Sig = q(I1) ; Sig = ok ).
+afd_delta(_, q(_), 0, back) :- !.
+afd_delta(_, _, _, err).
+\end{lstlisting}
+
+Por ejemplo, para el vidrio ($N=2$), la cadena $r\,2\,1$ (no está sucio, sí está roto)
+pasa por $S_0 \to Q_1 \to Q_2 \to \mathit{OK}$ y se acepta; la cadena $r\,0$ termina en
+$\mathit{BACK}$ (también aceptada: el diálogo vuelve al menú); y $r\,1\,7$ termina en
+$\mathit{ERR}$. Los tests cubren estos casos, además de la entrada incompleta (que no se
+acepta) y la entrada de más después de $\mathit{OK}$.
+
+% ------------------------------------------------------------------ 4
+\section{Motor experto y base de conocimiento}
+
+\subsection{Propiedades de los residuos}
+
+Cada residuo es un átomo con propiedades: si es reciclable (\texttt{si}, \texttt{parcial}
+o \texttt{no}), si es peligroso y una estimación del tiempo de degradación.
+
+\begin{lstlisting}[caption={Algunas propiedades de la base de conocimiento.}]
+prop(plastico, reciclable, si).
+prop(plastico, peligroso,  no).
+prop(pilas,    reciclable, no).
+prop(pilas,    peligroso,  si).
+prop(textil,   reciclable, parcial).
+\end{lstlisting}
+
+Los tiempos de degradación de la primera versión tenían valores sin fuente (por ejemplo,
+``cientos de miles de años'' para el vidrio). Se reemplazaron por las estimaciones que
+publican la NOAA y el Mote Marine Laboratory, indicadas como aproximadas.
+
+\subsection{Preguntas y contexto lógico}
+
+Cada pregunta se declara con el atributo que mide, su texto y una ayuda opcional. El orden
+de las cláusulas es el orden en que se pregunta:
+
+\begin{lstlisting}[caption={Preguntas del vidrio y del plástico.}]
+pregunta(vidrio, sucio, '¿Tiene restos o está sucio?', '').
+pregunta(vidrio, roto,  '¿Está roto o astillado?', '').
+pregunta(plastico, envoltorio,
+  '¿Es un envoltorio o un plástico de un solo uso (paquete de snacks, sachet, film)?',
+  'Botellas, bidones y envases rígidos responden "no".').
+\end{lstlisting}
+
+En la primera versión las respuestas se guardaban en un término posicional
+\texttt{ctx(Sucio, ConGrasa, Roto, Bateria, MaderaTratada)}. El problema era que el mismo
+campo significaba cosas distintas según el residuo (el segundo era ``con grasa'' para el
+papel y ``de un solo uso'' para el plástico), y en el caso del plástico esa respuesta se
+terminaba ignorando. Ahora el contexto es una lista \texttt{atributo-valor} armada a partir
+de las preguntas, por ejemplo \texttt{[sucio-no, roto-si]}:
+
+\begin{lstlisting}[caption={Del número de respuesta al contexto.}]
+respuestas_a_ctx(R, Nums, Ctx) :-
+    atributos_por_residuo(R, Attrs),
+    emparejar(Attrs, Nums, Ctx).
+
+tiene(Ctx, A)    :- memberchk(A-si, Ctx).
+no_tiene(Ctx, A) :- \+ tiene(Ctx, A).
+\end{lstlisting}
+
+\subsection{Reglas de decisión}
+
+La decisión se toma en dos capas. La primera asigna una \textbf{acción base} según las
+propiedades del material. Cada regla lleva su justificación en lenguaje natural, que después
+usa el módulo de explicación:
+
+\begin{lstlisting}[caption={Capa 1: acción base (extracto).}]
+accion_regla(R, centro_especial,
+  'Es un residuo especial (electrónico, pilas o aceite): ...') :-
+    memberchk(R, [raee, pilas, aceite]).
+accion_regla(R, disp_especial, 'Es peligroso: ...') :-
+    peligroso(R).
+accion_regla(R, reciclar_verde, 'Es un material reciclable de la lista de la Ciudad ...') :-
+    reciclable_si(R), \+ peligroso(R),
+    reciclable_contenedor_verde(L), memberchk(R, L).
+accion_regla(R, humedo_negrogris, 'No es reciclable: ...') :-
+    reciclable_no(R), \+ peligroso(R).
+\end{lstlisting}
+
+La segunda capa \textbf{refina} la acción base con el contexto. Gana la primera regla que
+aplica, y la última cláusula conserva la acción base si ninguna respuesta la modifica:
+
+\begin{lstlisting}[caption={Capa 2: refinamiento según el contexto (extracto).}]
+refina_regla(vidrio, _, C, humedo_negrogris, 'Está roto: ...') :-
+    tiene(C, roto).
+refina_regla(plastico, reciclar_verde, C, ecobotella, 'Es un envoltorio ...') :-
+    tiene(C, envoltorio).
+refina_regla(R, reciclar_verde, C, humedo_negrogris, 'Tiene grasa ...') :-
+    memberchk(R, [papel, carton]), tiene(C, grasa).
+refina_regla(R, reciclar_verde, C, limpiar_y_verde, 'Está sucio: ...') :-
+    memberchk(R, [plastico, vidrio, metal, telgopor, compuesto]), tiene(C, sucio).
+refina_regla(_, Base, _, Base, 'Ninguna respuesta modifica la decisión ...').
+
+decidir(R, Nums, decision(Ctx, Base, JB, Final, JF)) :-
+    respuestas_a_ctx(R, Nums, Ctx),
+    once(accion_regla(R, Base, JB)),
+    once(refina_regla(R, Base, Ctx, Final, JF)).
+\end{lstlisting}
+
+El uso de \texttt{once/1} no es un detalle. En la primera versión había cláusulas ``comodín''
+sin corte, como \texttt{accion\_final\_a\_tipo\_destino(\_, contenedor\_verde)}. Al hacer
+backtracking dentro de un \texttt{findall}, cada residuo generaba destinos de más; en el
+ejemplo del informe original, el aceite y el vidrio roto terminaban también en el contenedor
+verde. Con reglas deterministas cada residuo tiene exactamente una decisión, y hay un test
+que recorre todas las combinaciones de respuestas y verifica que cada una termine en una
+acción con destino.
+
+En total, los 16 residuos y sus combinaciones de respuestas producen \textbf{41 casos}. La
+interfaz web los muestra todos en una tabla de decisión que se calcula en vivo desde el
+motor (\texttt{/api/matriz}).
+
+\subsection{Módulo de explicación}
+
+Un sistema experto debería poder justificar sus respuestas. \texttt{explicar/4} reconstruye
+la cadena de inferencia en cinco pasos: hechos del residuo, regla base, contexto, refinamiento
+y destino. Para un vidrio roto:
+
+\begin{lstlisting}[language={},caption={Salida de \texttt{explicar(vidrio, [2,1], Pasos, Final)}.}]
+1. Vidrio → reciclable: si · peligroso: no
+2. accion(vidrio) = reciclar_verde. Es un material reciclable de la lista de la Ciudad...
+3. Contexto a partir de tus respuestas: [sucio = no, roto = si]
+4. refina_accion: reciclar_verde ⇒ humedo_negrogris. Está roto: el vidrio roto no se
+   recicla y puede lastimar a quien lo manipula; va envuelto con la basura.
+5. accion_final_a_tipo_destino(humedo_negrogris) = contenedor_negro
+\end{lstlisting}
+
+\subsection{Diccionario de objetos cotidianos}
+
+Pocas personas piensan ``tengo un residuo compuesto''; piensan ``tengo un tetra de leche''.
+Por eso \texttt{objetos.pl} tiene 51 objetos con su residuo, las respuestas ya cargadas y
+sinónimos para la búsqueda:
+
+\begin{lstlisting}[caption={Algunas entradas del diccionario.}]
+objeto('Caja de pizza con grasa', carton,   [2, 1], 'pizza delivery').
+objeto('Yerba o café usado',      organico, [1, 2], 'mate saquito té borra').
+objeto('Batería de auto o moto',  pilas,    [2],    'acumulador').
+\end{lstlisting}
+
+% ------------------------------------------------------------------ 5
+\section{Validación secuencial como Máquina de Turing}
+
+Además del AFD, el procesamiento de la secuencia de respuestas se puede formalizar con una
+Máquina de Turing que recorre una cinta con las respuestas y termina en un estado que indica
+el resultado.
+
+\begin{definicion}{Definición}
+Una \textbf{Máquina de Turing} determinista es una 7-tupla
+$M = (Q, \Sigma, \Gamma, \delta, q_0, q_{\mathit{acept}}, q_{\mathit{rech}})$ donde $Q$ es el
+conjunto de estados, $\Sigma$ el alfabeto de entrada, $\Gamma \supseteq \Sigma$ el alfabeto de
+cinta (incluye el blanco), $\delta: Q \times \Gamma \to Q \times \Gamma \times \{L, R, S\}$ la
+función de transición, $q_0$ el estado inicial y $q_{\mathit{acept}}$, $q_{\mathit{rech}}$ los
+estados de aceptación y rechazo.
+\end{definicion}
+
+Para Basurín: $Q = \{\mathit{START}, \mathit{READ}, \mathit{OK}, \mathit{BACK}, \mathit{ERR}\}$,
+$\Gamma = \{1, 2, 0, x, b\}$, donde $b$ es el blanco que marca el fin de la entrada.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lccccl@{}}
+\toprule
+Estado & Lee & Nuevo estado & Escribe & Mueve & Significado \\
+\midrule
+START & cualquiera & READ & lo mismo & S & inicio \\
+READ & 1 & READ & 1 & R & respuesta ``sí'' \\
+READ & 2 & READ & 2 & R & respuesta ``no'' \\
+READ & 0 & BACK & 0 & R & volver al menú \\
+READ & $b$ & OK & $b$ & S & fin de la cinta: se acepta \\
+READ & $x$ & ERR & $x$ & S & símbolo inválido \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[shorten >=1pt, node distance=4.2cm, on grid, auto, >={Stealth[length=2.5mm]},
+  every state/.style={minimum size=1.1cm, font=\small, rectangle, rounded corners=3pt}]
+  \node[state, initial, initial text=] (st) {START};
+  \node[state] (rd) [right=of st] {READ};
+  \node[state, accepting] (ok) [right=of rd] {OK};
+  \node[state, accepting] (bk) [above=2cm of ok] {BACK};
+  \node[state, accepting] (er) [below=2cm of ok] {ERR};
+  \path[->]
+    (st) edge node {$-$, S} (rd)
+    (rd) edge[loop above] node {1/1, R \quad 2/2, R} ()
+    (rd) edge node {$b/b$, S} (ok)
+    (rd) edge node[sloped, above] {0/0, R} (bk)
+    (rd) edge node[sloped, below] {$x/x$, S} (er);
+\end{tikzpicture}
+\caption{Máquina de Turing que valida la secuencia de respuestas.}
+\end{figure}
+
+La máquina siempre se mueve a la derecha o se queda quieta y nunca reescribe un símbolo
+distinto, así que en realidad decide un lenguaje regular: es equivalente al AFD. La gracia de
+modelarla así es mostrar el mismo proceso con otro formalismo. En \texttt{automatas.pl} la
+simulación devuelve la traza completa de configuraciones (estado, posición del cabezal y
+cinta), que la interfaz web muestra paso a paso.
+
+% ------------------------------------------------------------------ 6
+\section{Determinación del destino físico}
+
+Cada acción final se traduce en un tipo de destino físico, un color para la interfaz y un
+título. Respecto de la primera versión aparecen dos tipos nuevos: \texttt{punto\_verde\_movil}
+(textiles) y \texttt{sin\_ruta}, para lo que no hay que llevar a ningún lado.
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize, caption={Acción final $\rightarrow$ tipo de destino.}]
+accion_info(reciclar_verde,       contenedor_verde,  verde, 'Va al contenedor verde').
+accion_info(limpiar_y_verde,      contenedor_verde,  verde, 'Limpialo y va al contenedor verde').
+accion_info(ecobotella,           punto_verde,       punto, 'Armá una ecobotella para el Punto Verde').
+accion_info(humedo_negrogris,     contenedor_negro,  negro, 'Va al contenedor negro o gris').
+accion_info(compost_organico,     punto_verde,    organico, 'Compostalo o llevalo a un Punto Verde').
+accion_info(centro_especial,      punto_verde,       punto, 'Llevalo a un Punto Verde').
+accion_info(aceite_preparar_bien, punto_verde,       punto, 'Envasalo y llevalo a un Punto Verde').
+accion_info(textil_pvm,           punto_verde_movil, punto, 'Llevalo a un Punto Verde Móvil').
+accion_info(donar,                sin_ruta,          reuso, 'Donalo o reutilizalo').
+accion_info(voluminoso,           sin_ruta,       especial, 'Pedí el retiro de voluminosos').
+accion_info(disp_especial,        sin_ruta,       especial, 'Requiere disposición especial').
+\end{lstlisting}
+
+% ------------------------------------------------------------------ 7
+\section{Planificación del recorrido}
+
+La última etapa es logística: elegir a qué lugar ir para cada grupo de residuos y en qué
+orden, de modo que la caminata total sea mínima y se llegue a cada lugar abierto.
+
+\subsection{Agrupamiento}
+
+Los ítems se agrupan por tipo de destino con \texttt{keysort} y
+\texttt{group\_pairs\_by\_key}. Para el ejemplo de la sección~\ref{sec:ejemplo}:
+
+\begin{lstlisting}
+[ contenedor_negro-[item(vidrio, 'vidrio roto', contenedor_negro)],
+  contenedor_verde-[item(plastico, 'plástico limpio', contenedor_verde)],
+  punto_verde-[item(aceite, 'aceite vegetal envasado', punto_verde)] ]
+\end{lstlisting}
+
+\subsection{Distancia y búsqueda de lugares cercanos}
+
+La primera versión usaba la distancia euclídea entre coordenadas en grados. Además de no
+tener unidad, a la latitud de Buenos Aires un grado de longitud mide unos 91 km y uno de
+latitud, 111 km, así que la distancia se deformaba según la dirección. Ahora se usa la
+fórmula de Haversine, que da la distancia en kilómetros sobre la superficie terrestre:
+
+\[
+d = 2R \arctan\!2\left(\sqrt{a}, \sqrt{1-a}\right), \qquad
+a = \sin^2\!\frac{\Delta\varphi}{2} + \cos\varphi_1 \cos\varphi_2 \sin^2\!\frac{\Delta\lambda}{2},
+\qquad R = 6371\ \text{km}.
+\]
+
+Para cada tipo de destino se toman las $K=3$ instalaciones más cercanas que estén
+disponibles ese día y a esa hora. Recorrer los 27.776 contenedores negros calculando
+Haversine para cada uno es lo más caro del sistema, así que se agregó un prefiltro: primero
+se buscan candidatas dentro de una ``caja'' de $\pm 0{,}02^\circ$ alrededor del usuario (unos
+2,2 km por lado), lo que sólo requiere comparar números.
+
+El prefiltro tiene que ser \emph{exacto}, no una aproximación. El argumento es este: el
+círculo de radio 2,2 km está contenido en la caja, entonces cualquier punto fuera de la caja
+está a más de 2,2 km. Si la $K$-ésima candidata encontrada dentro de la caja está a 2,2 km o
+menos, ningún punto de afuera puede ser mejor. Si no se cumple (por ejemplo, en una zona
+con pocos contenedores), se recorre todo:
+
+\begin{lstlisting}[caption={Búsqueda de las $K$ más cercanas con prefiltro exacto.}]
+mas_cercanas(Tipo, Dia, Hora, LatU, LonU, K, Facs) :-
+    (   cercanas_en_caja(Tipo, Dia, Hora, LatU, LonU, 0.02, K, Facs0),
+        length(Facs0, K),
+        last(Facs0, fac(_, _, _, _, _, _, _, DK)),
+        DK =< 2.2
+    ->  Facs = Facs0
+    ;   cercanas_en_caja(Tipo, Dia, Hora, LatU, LonU, inf, K, Facs)
+    ).
+\end{lstlisting}
+
+Un test compara el resultado con y sin prefiltro desde cuatro puntos de la ciudad y para
+los tres tipos de destino fijos. El cálculo de un plan pasó de unos 600 ms a unas decenas de
+milisegundos.
+
+\subsection{Problema del Viajante con ventanas de tiempo}
+
+Elegir una instalación por grupo y un orden de visita es una variante del Problema del
+Viajante: el \emph{TSP generalizado} \cite{laporte}, donde hay que visitar un nodo de cada
+conjunto. A eso se suman los horarios: un contenedor negro sólo se usa de 19 a 21~h y un
+Punto Verde Móvil puede cerrar a las 14~h. Eso es un \emph{TSP con ventanas de tiempo}
+(TSPTW), donde incluso decidir si existe un recorrido factible es NP-completo
+\cite{savelsbergh}.
+
+En la primera versión se ignoraban los horarios al ordenar, y el plan podía proponer ir a
+las 19~h a un contenedor y después a un Punto Verde Móvil que ya había cerrado. Ahora, para
+cada recorrido se simula la caminata a 4,5~km/h, con 5 minutos por parada y espera si se
+llega antes de que abra. El recorrido es factible si se llega a cada lugar antes de que
+cierre:
+
+\begin{lstlisting}[caption={Simulación de la caminata para verificar los horarios.}]
+factible(Hora, LatU, LonU, Orden) :-
+    foldl(llegar, Orden, LatU-LonU-Hora, _).
+
+llegar(sel(_, _, fac(_, _, _, Lat, Lon, De, Ha, _)), La-Lo-T, Lat-Lon-TSale) :-
+    llegada(La, Lo, Lat, Lon, T, De, Llegada),
+    Llegada < Ha,
+    minutos_por_parada(M),
+    TSale is Llegada + M / 60.
+
+llegada(La, Lo, Lat, Lon, T, De, Llegada) :-
+    distancia_km(La, Lo, Lat, Lon, D),
+    velocidad_kmh(V),
+    Llegada is max(T + D / V, De).
+\end{lstlisting}
+
+Si no se indica hora de salida, se simula desde las 0~h. Es el caso más permisivo (se
+puede esperar a que abra cada lugar), pero igual descarta los órdenes imposibles.
+
+Con $d$ grupos y $K$ candidatas por grupo hay $K^d$ formas de elegir las instalaciones y
+$d!$ órdenes para cada una. Se evalúan todas y se elige el mínimo según la clave
+\texttt{k(ÍtemsPendientes, NoFactible, Km)}. Prolog ordena los términos componente a
+componente, así que esto da prioridad a llevar la mayor cantidad de cosas, después a que el
+recorrido sea realizable y, por último, a la distancia:
+
+\begin{lstlisting}[caption={Evaluación exhaustiva de una variante.}]
+findall(k(Inf, D)-Orden,
+        ( combinar_facilities(Cands, Sel),
+          permutation(Sel, Orden),
+          longitud_tour(LatU, LonU, Orden, D),
+          ( factible(Hora, LatU, LonU, Orden) -> Inf = 0 ; Inf = 1 ) ),
+        Rutas),
+keysort(Rutas, [k(Inf, DMin)-Mejor|_]),
+\end{lstlisting}
+
+\subsection{Variantes, pendientes y comparación con una heurística}
+
+\paragraph{Fusión de paradas.} Los Puntos Verdes también reciben los reciclables del
+contenedor verde. Si de todas formas hay que ir a un Punto Verde, el planificador evalúa una
+segunda variante donde los reciclables se dejan ahí, lo que puede ahorrar una parada. Se queda
+con la mejor de las dos.
+
+\paragraph{Pendientes.} Si un tipo de destino no tiene ningún lugar disponible ese día (por
+ejemplo, los contenedores negros un sábado), en la primera versión ese grupo desaparecía del
+plan sin aviso. Ahora pasa a una lista de pendientes junto con el próximo día y la franja en
+que se puede llevar.
+
+\paragraph{Vecino más cercano.} Para tener una referencia, también se calcula la heurística
+greedy de ir siempre al lugar más cercano, sin mirar horarios. A veces da una distancia
+menor, pero es porque propone un recorrido que no se puede hacer.
+
+\subsection{Plan para el usuario}
+
+El resultado es un término de la forma
+\begin{center}
+\texttt{plan(Pasos, Pendientes, resumen(Km, KmRegreso, Variante), stats(\ldots))}.
+\end{center}
+Cada paso
+indica el lugar, su horario, el tramo en km, los ítems que se dejan ahí y la hora estimada de
+llegada. La consola lo imprime como texto; la interfaz web lo muestra en un mapa, con enlaces
+para abrir cada tramo en Google Maps.
+
+% ------------------------------------------------------------------ 8
+\section{Complejidad computacional}
+
+\begin{itemize}
+  \item \textbf{Motor experto.} El número de reglas es fijo y cada residuo tiene a lo sumo
+        dos preguntas, así que decidir cuesta $O(1)$ por residuo.
+  \item \textbf{Búsqueda de candidatas.} Con $F$ instalaciones de un tipo, filtrar y ordenar
+        cuesta $O(F \log F)$. En el caso habitual el prefiltro reduce $F$ a los pocos cientos
+        de contenedores de la caja.
+  \item \textbf{Mini-TSP.} Con $d \le 4$ tipos de destino y $K = 3$, se evalúan a lo sumo
+        $K^d \cdot d! = 81 \cdot 24 = 1.944$ recorridos, cada uno en $O(d)$.
+\end{itemize}
+
+La poda a $K=3$ candidatas es lo que vuelve tratable el problema. La tabla compara la cantidad
+de recorridos con y sin poda, tomando para el caso sin poda los tipos de destino de mayor
+a menor cantidad de lugares (27.776 contenedores negros, 4.389 verdes, 33 Puntos Verdes fijos
+y móviles, 14 móviles):
+
+\begin{center}
+\begin{tabular}{@{}crrr@{}}
+\toprule
+$d$ & $d!$ & Con poda ($3^d \cdot d!$) & Sin poda \\
+\midrule
+1 & 1 & 3 & 27.776 \\
+2 & 2 & 18 & 243.817.728 \\
+3 & 6 & 162 & 24.137.955.072 \\
+4 & 24 & 1.944 & 1.351.725.484.032 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Hay que aclarar el alcance de este resultado: Basurín no ``resuelve'' un problema NP-difícil
+en tiempo polinomial. Encuentra el óptimo exacto de una \emph{instancia reducida}, que
+puede no coincidir con el óptimo del problema completo. La pérdida es razonable porque, a
+pie, nadie va a cruzar la ciudad para ir al contenedor número 40 más cercano.
+
+% ------------------------------------------------------------------ 9
+\section{Interfaz web}
+
+La primera versión se usaba por consola, y la interfaz que había empezado en Flask
+necesitaba Python y pyswip para comunicarse con Prolog. Ahora el mismo programa Prolog levanta un servidor HTTP
+(\texttt{library(http/thread\_httpd)}) que sirve una API JSON y una interfaz web sin
+dependencias de build. No hace falta Python ni Node: sólo SWI-Prolog.
+
+La interfaz tiene cinco secciones:
+
+\begin{itemize}
+  \item \textbf{Separar}: búsqueda de objetos o elección de categoría, preguntas de sí o no y
+        el veredicto con su explicación. Las respuestas quedan como interruptores: si se
+        cambia una, la decisión se recalcula al instante.
+  \item \textbf{Recorrido}: con lo que se agregó a la bolsa, la ubicación (dirección, GPS o
+        clic en el mapa), el día y la hora, muestra el plan en un mapa.
+  \item \textbf{Mapa}: Puntos Verdes fijos y móviles con sus horarios del día, y los
+        contenedores de la zona visible.
+  \item \textbf{Cómo decide}: la tabla de decisión completa, un simulador del AFD, la Máquina
+        de Turing paso a paso y los números del mini-TSP de la última consulta.
+  \item \textbf{Guía CABA}: horarios oficiales, qué va en cada contenedor y fuentes.
+\end{itemize}
+
+% ------------------------------------------------------------------ 10
+\section{Validación}
+
+\subsection{Tests}
+
+El archivo \texttt{tests.pl} tiene 59 tests en cuatro grupos, que se ejecutan con
+\texttt{swipl -g run\_tests -t halt prolog/tests.pl}:
+
+\begin{itemize}
+  \item \textbf{motor\_experto} (33): la decisión esperada para cada caso, que todas las
+        combinaciones de respuestas terminen en un destino, que los objetos del diccionario
+        sean coherentes con las preguntas y que la explicación tenga sus cinco pasos.
+  \item \textbf{automatas} (10): aceptación, vuelta y rechazo en el AFD (incluida la entrada
+        incompleta o de más) y los estados finales de la Máquina de Turing.
+  \item \textbf{datos} (8): datos cargados, que cada Punto Verde tenga horario y cada horario
+        tenga ubicación (el test que encontró el error de ``Plaza Vélez Sarsfield''), que las
+        coordenadas caigan en CABA, la distancia Obelisco--Congreso y el prefiltro exacto.
+  \item \textbf{plan} (8): que cada ítem vaya a su destino, que la basura de un sábado o de
+        después de las 21~h pase al día siguiente, que la ruta óptima no sea peor que la
+        greedy, las ventanas de tiempo y que, sin hora indicada, el orden sea realizable.
+\end{itemize}
+
+Varios tests recorren todos los casos con \texttt{forall/2}, lo que suma 256 verificaciones
+individuales. Uno de los motivos de esta revisión fue que, en la primera versión, algunos
+tests pasaban por accidente: si una condición fallaba, Prolog volvía atrás y probaba con otro
+contexto hasta que alguno cumplía.
+
+\subsection{Información verificada}
+
+Se revisaron las reglas contra las páginas oficiales del GCBA. Los cambios más importantes:
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+Residuo & Antes & Ahora \\
+\midrule
+Vidrio sucio & Contenedor negro & Se enjuaga y va al verde \\
+Vidrio roto & Contenedor negro & Igual, pero envuelto (indicación del GCBA) \\
+Plástico sucio & Contenedor negro & Se enjuaga y va al verde \\
+Plástico de un solo uso & La respuesta se ignoraba & Ecobotella para el Punto Verde \\
+Tetra Brik & Verde o negro según el caso & Contenedor verde \\
+Textiles & Contenedor verde & Donar; si están gastados, Punto Verde Móvil \\
+Madera & Contenedor verde & Muebles: retiro de voluminosos; restos chicos: negro \\
+Neumáticos & Contenedor verde & Gomería (no se reciben en la vía pública) \\
+Aceite de motor & Igual que el vegetal & Lubricentro (los Puntos Verdes no lo reciben) \\
+Batería de auto & Punto Verde & Casa de baterías \\
+Orgánicos & Punto Verde & Compost en casa o Punto Verde con compostera \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Los horarios de los contenedores negros (domingo a viernes de 19 a 21~h, Resolución 91/2020)
+y de los Puntos Verdes (miércoles a viernes de 14 a 19~h; fines de semana de 12 a 17~h) se
+verificaron y no cambiaron. El cronograma de Puntos Verdes Móviles que tiene cargado el
+sistema es el de noviembre de 2025; el GCBA lo actualiza todos los meses.
+
+% ------------------------------------------------------------------ 11
+\section{Ejemplo de punta a punta}\label{sec:ejemplo}
+
+Es el mismo ejemplo del informe original, ahora con datos concretos:
+
+\begin{enumerate}
+  \item La persona sale desde el Obelisco ($-34{,}6037$, $-58{,}3816$) un miércoles a las 18~h
+        con tres residuos.
+  \item Plástico: no está sucio y no es un envoltorio $\Rightarrow$ \texttt{reciclar\_verde},
+        contenedor verde.
+  \item Vidrio: no está sucio, pero está roto $\Rightarrow$ \texttt{humedo\_negrogris},
+        contenedor negro, envuelto.
+  \item Aceite: es vegetal y ya está envasado $\Rightarrow$ \texttt{centro\_especial}, Punto
+        Verde.
+  \item El planificador encuentra 3 grupos y evalúa dos variantes. La mejor es la de fusión:
+        el plástico va al Punto Verde junto con el aceite, y quedan 2 grupos. Se evalúan
+        $3^2 \cdot 2! = 18$ recorridos (sin poda serían 888.832).
+\end{enumerate}
+
+El plan resultante:
+
+\begin{lstlisting}[language={}]
+1) PLAZA 1º DE MAYO (Punto Verde, 14 a 19 h)          1,65 km · llegada 18:22
+   Dejar: aceite vegetal envasado, plástico limpio.
+2) CERRITO 334 (contenedor negro, 19 a 21 h)           1,56 km · llegada 19:00
+   Dejar: vidrio roto (envuelto).
+Regreso: 0,09 km.  Total: 3,30 km.
+\end{lstlisting}
+
+El orden importa: el Punto Verde cierra a las 19~h y el contenedor negro recién se puede usar
+desde esa hora, así que el orden inverso no es factible. El vecino más cercano da 3,41~km. Si la
+consulta se hace un sábado a las 13~h, el plan queda en una sola parada en el Punto Verde (que
+los fines de semana abre de 12 a 17~h) y el vidrio pasa a pendientes con el aviso ``próximo
+día: domingo de 19 a 21~h''.
+
+Con el código de la primera versión, este ejemplo además mandaba el aceite y el vidrio
+roto al contenedor verde, por el error de backtracking de la sección~4.3. Con la
+corrección y la fusión de paradas, el plan queda en dos paradas en lugar de tres.
+
+% ------------------------------------------------------------------ 12
+\section{Conclusiones}
+
+Basurín junta los temas centrales de la materia con un problema real de la Ciudad. El sistema:
+
+\begin{itemize}
+  \item usa un motor experto en Prolog de dos capas, determinista y explicable, para decidir
+        a partir de preguntas simples dónde va cada residuo;
+  \item modela el diálogo con un AFD y una Máquina de Turing que ahora se pueden ejecutar y
+        se verifican con tests;
+  \item resuelve de forma exacta una instancia acotada de un TSP generalizado con ventanas de
+        tiempo, un problema NP-difícil en el caso general;
+  \item usa datos reales de contenedores, Puntos Verdes y horarios de CABA, y tiene una
+        interfaz que cualquier persona puede usar.
+\end{itemize}
+
+La lección más importante de la revisión fue que en Prolog el backtracking no perdona: una
+cláusula comodín sin corte alcanzó para que el ejemplo central del informe diera un
+resultado incorrecto, y los tests no lo detectaban porque también pasaban por
+backtracking. Escribir los tests de modo que verifiquen una única respuesta fue lo que
+permitió encontrar el error.
+
+\paragraph{Trabajo futuro.} Cargar el cronograma de Puntos Verdes Móviles desde la página del
+GCBA en lugar de mantenerlo a mano; usar distancias por calle en lugar de en línea recta; y
+agregar más objetos al diccionario a partir de las búsquedas que no encuentran resultado.
+
+% ------------------------------------------------------------------ apéndice
+\appendix
+\section{Cambios respecto de la entrega del 1 de diciembre}\label{sec:cambios}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}XX@{}}
+\toprule
+Problema & Corrección \\
+\midrule
+Cláusulas comodín sin corte generaban destinos de más & Reglas deterministas con \texttt{once/1} \\
+Tests que pasaban por backtracking & Tests que verifican una única decisión \\
+``PLAZA VÉLEZ SARSFIELD'' vs.\ ``PLAZA VELEZ SARSFIELD'' & Nombre unificado y test de integridad \\
+Destinos sin servicio desaparecían del plan & Lista de pendientes con próximo día \\
+Distancia euclídea en grados & Haversine en km y tiempo caminando \\
+Orden de visita sin horarios & Ventanas de tiempo (TSPTW) \\
+Contexto posicional \texttt{ctx/5} & Lista \texttt{atributo-valor} \\
+Rutas relativas a la carpeta actual & Rutas relativas al archivo fuente \\
+Diagramas \texttt{.dot} escritos a mano & Generados desde las transiciones \\
+Interfaz en Flask que requería Python y pyswip & Servidor HTTP en Prolog e interfaz web \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ------------------------------------------------------------------ referencias
+\begin{thebibliography}{9}
+\bibitem{sipser} M. Sipser. \emph{Introduction to the Theory of Computation}, 3.ª ed. Cengage Learning, 2012.
+\bibitem{bratko} I. Bratko. \emph{Prolog Programming for Artificial Intelligence}, 4.ª ed. Addison-Wesley, 2011.
+\bibitem{giarratano} J. Giarratano y G. Riley. \emph{Expert Systems: Principles and Programming}, 4.ª ed. Thomson, 2005.
+\bibitem{laporte} G. Laporte y Y. Nobert. Generalized travelling salesman problem through $n$ sets of nodes: an integer programming approach. \emph{INFOR}, 21(1):61--75, 1983.
+\bibitem{savelsbergh} M. W. P. Savelsbergh. Local search in routing problems with time windows. \emph{Annals of Operations Research}, 4:285--305, 1985.
+\bibitem{sinnott} R. W. Sinnott. Virtues of the Haversine. \emph{Sky and Telescope}, 68(2):159, 1984.
+\bibitem{gcba} Gobierno de la Ciudad de Buenos Aires. Reciclado, Puntos Verdes y Puntos Verdes Móviles. \url{https://buenosaires.gob.ar/reciclado}. Consultado en diciembre de 2025.
+\bibitem{badata} Buenos Aires Data. Contenedores de residuos y Puntos Verdes (datasets). \url{https://data.buenosaires.gob.ar}.
+\bibitem{swipl} J. Wielemaker et al. SWI-Prolog. \emph{Theory and Practice of Logic Programming}, 12(1-2):67--96, 2012.
+\end{thebibliography}
+
+\end{document}
