@@ -1,3 +1,21 @@
+# Entornos y versiones viejas que quedan sólo en local
 venv/
+_archivo/
 __pycache__/
+
+# Prolog
 *.qlf
+
+# LaTeX (el PDF compilado va en docs/)
+docs/informe/*.aux
+docs/informe/*.log
+docs/informe/*.out
+docs/informe/*.toc
+docs/informe/*.pdf
+docs/informe/*.synctex.gz
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/

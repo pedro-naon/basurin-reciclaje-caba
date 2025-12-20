@@ -1,0 +1,16 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    container: swipl:stable
+    env:
+      LANG: C.UTF-8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tests
+        run: swipl -g run_tests -t halt prolog/tests.pl
